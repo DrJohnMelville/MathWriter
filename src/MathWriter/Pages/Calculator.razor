@@ -1,0 +1,119 @@
+@page "/calculator"
+@using MathWriter.Services
+
+<PageTitle>MathWriter – Calculator</PageTitle>
+
+<div class="calculator-page">
+    <h2>Expression Calculator</h2>
+    <p class="text-muted small">
+        Evaluate arithmetic expressions. Supports <code>+</code>, <code>-</code>, <code>*</code>,
+        <code>/</code>, <code>^</code> (power), parentheses, and functions:
+        <code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>,
+        <code>atan</code>, <code>sqrt</code>, <code>abs</code>, <code>log</code> (base-10),
+        <code>ln</code>, <code>exp</code>, <code>ceil</code>, <code>floor</code>, <code>round</code>.
+        Constants: <code>pi</code>, <code>e</code>.
+    </p>
+
+    <div class="input-group mb-2">
+        <input type="text"
+               class="form-control font-monospace"
+               placeholder="e.g.  sqrt(2) * pi"
+               value="@Expression"
+               @oninput="OnExpressionInput"
+               @onkeydown="OnKeyDown"
+               spellcheck="false" />
+        <button class="btn btn-primary" @onclick="Calculate">Calculate</button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ResultText))
+    {
+        <div class="alert @(HasError ? "alert-danger" : "alert-success") mb-2">
+            <strong>= @ResultText</strong>
+        </div>
+    }
+
+    @if (_history.Count > 0)
+    {
+        <div class="mt-4">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <h5 class="mb-0">History</h5>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="ClearHistory">Clear</button>
+            </div>
+            <table class="table table-sm table-bordered">
+                <thead>
+                    <tr>
+                        <th>Expression</th>
+                        <th>Result</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in Enumerable.Reverse(_history))
+                    {
+                        <tr @onclick="() => LoadHistory(entry.Expression)" style="cursor:pointer">
+                            <td class="font-monospace">@entry.Expression</td>
+                            <td class="@(entry.HasError ? "text-danger" : "")">@entry.Result</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly ExpressionEvaluator _evaluator = new();
+    private readonly List<HistoryEntry> _history = [];
+
+    private string Expression { get; set; } = string.Empty;
+    private string ResultText { get; set; } = string.Empty;
+    private bool HasError { get; set; }
+
+    private void OnExpressionInput(ChangeEventArgs e)
+    {
+        Expression = e.Value?.ToString() ?? string.Empty;
+        EvaluateCurrent();
+    }
+
+    private void Calculate()
+    {
+        EvaluateCurrent();
+        if (!string.IsNullOrWhiteSpace(ResultText))
+            _history.Add(new(Expression, ResultText, HasError));
+    }
+
+    private void EvaluateCurrent()
+    {
+        if (string.IsNullOrWhiteSpace(Expression))
+        {
+            ResultText = string.Empty;
+            return;
+        }
+        var (result, error) = _evaluator.Evaluate(Expression);
+        HasError = error is not null;
+        ResultText = error ?? FormatResult(result);
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            Calculate();
+    }
+
+    private void LoadHistory(string expr)
+    {
+        Expression = expr;
+        EvaluateCurrent();
+    }
+
+    private void ClearHistory() => _history.Clear();
+
+    private static string FormatResult(double value)
+    {
+        if (double.IsNaN(value)) return "NaN";
+        if (double.IsInfinity(value)) return value > 0 ? "∞" : "-∞";
+        return value.ToString("G10");
+    }
+
+    private record HistoryEntry(string Expression, string Result, bool HasError);
+}
+

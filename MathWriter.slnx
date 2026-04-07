@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MathWriter.Tests/MathWriter.Tests.csproj" />
+    <Project Path="src/MathWriter/MathWriter.csproj" />
+  </Folder>
+</Solution>

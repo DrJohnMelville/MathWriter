@@ -1,0 +1,137 @@
+@page "/"
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>MathWriter – Equation Editor</PageTitle>
+
+<div class="equation-editor">
+    <h2>Equation Editor</h2>
+    <p class="text-muted small">Enter a LaTeX expression below to render it.</p>
+
+    <div class="input-group mb-2">
+        <textarea class="form-control font-monospace"
+                  rows="3"
+                  placeholder="e.g.  \frac{d}{dx}\left(x^n\right) = n x^{n-1}"
+                  value="@LatexInput"
+                  @oninput="OnLatexChanged"
+                  spellcheck="false"></textarea>
+    </div>
+
+    <div class="d-flex gap-2 mb-3 align-items-center">
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="displayModeToggle"
+                   checked="@DisplayMode"
+                   @onchange="OnDisplayModeChanged" />
+            <label class="form-check-label" for="displayModeToggle">Display mode</label>
+        </div>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="ClearLatex">Clear</button>
+    </div>
+
+    <div class="equation-output card p-3">
+        <span class="text-muted small mb-1">Rendered output:</span>
+        <div id="katex-output" class="katex-display-wrapper mt-1"></div>
+        @if (!string.IsNullOrEmpty(RenderError))
+        {
+            <div class="text-danger small mt-1">@RenderError</div>
+        }
+    </div>
+
+    @if (_savedEquations.Count > 0)
+    {
+        <div class="saved-equations mt-4">
+            <h5>Saved Equations</h5>
+            <ul class="list-group">
+                @foreach (var (latex, id) in _savedEquations)
+                {
+                    <li class="list-group-item d-flex align-items-center gap-2">
+                        <div id="@id" class="flex-grow-1"></div>
+                        <button class="btn btn-sm btn-outline-primary" @onclick="() => LoadEquation(latex)">Load</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveEquation(id)">✕</button>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+
+    <button class="btn btn-primary mt-3" @onclick="SaveEquation"
+            disabled="@string.IsNullOrWhiteSpace(LatexInput)">
+        Save Equation
+    </button>
+</div>
+
+@code {
+    private string LatexInput { get; set; } = @"\frac{d}{dx}\left(x^n\right) = n x^{n-1}";
+    private bool DisplayMode { get; set; } = true;
+    private string? RenderError { get; set; }
+
+    private readonly List<(string Latex, string Id)> _savedEquations = [];
+    private int _savedCounter;
+    private bool _initialized;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _initialized = true;
+            await RenderLatex();
+        }
+    }
+
+    private async Task OnLatexChanged(ChangeEventArgs e)
+    {
+        LatexInput = e.Value?.ToString() ?? string.Empty;
+        await RenderLatex();
+    }
+
+    private async Task OnDisplayModeChanged(ChangeEventArgs e)
+    {
+        DisplayMode = e.Value is bool b ? b : bool.Parse(e.Value?.ToString() ?? "false");
+        await RenderLatex();
+    }
+
+    private async Task RenderLatex()
+    {
+        if (!_initialized) return;
+        RenderError = null;
+        try
+        {
+            await JS.InvokeVoidAsync("MathWriter.renderLatex", "katex-output", LatexInput, DisplayMode);
+            foreach (var (latex, id) in _savedEquations)
+                await JS.InvokeVoidAsync("MathWriter.renderLatex", id, latex, false);
+        }
+        catch (Exception ex)
+        {
+            RenderError = ex.Message;
+        }
+        StateHasChanged();
+    }
+
+    private async Task SaveEquation()
+    {
+        if (string.IsNullOrWhiteSpace(LatexInput)) return;
+        string id = $"saved-eq-{++_savedCounter}";
+        _savedEquations.Add((LatexInput, id));
+        StateHasChanged();
+        await Task.Yield();
+        await JS.InvokeVoidAsync("MathWriter.renderLatex", id, LatexInput, false);
+    }
+
+    private async Task LoadEquation(string latex)
+    {
+        LatexInput = latex;
+        await RenderLatex();
+    }
+
+    private void RemoveEquation(string id) =>
+        _savedEquations.RemoveAll(x => x.Id == id);
+
+    private async Task ClearLatex()
+    {
+        LatexInput = string.Empty;
+        await RenderLatex();
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+
